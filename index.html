@@ -264,6 +264,38 @@
             align-items: center;
             margin: 0 10px;
         }
+        .pagination {
+            justify-content: space-between;
+            gap: 16px;
+        }
+        .page-size-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 14px;
+            color: #666;
+        }
+        .page-size-group select {
+            padding: 5px 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background: white;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .page-size-group input[type="number"] {
+            width: 64px;
+            padding: 5px 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        .page-btn-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
     </style>
 </head>
 <body>
@@ -311,9 +343,25 @@
     </div>
 
     <div class="pagination" id="pagination" style="display: none;">
-        <button id="prevPage" disabled>上一页</button>
-        <span class="page-info" id="pageInfo">第 1 页</span>
-        <button id="nextPage" disabled>下一页</button>
+        <div class="page-size-group">
+            <label for="pageSizeSelect">每页</label>
+            <select id="pageSizeSelect">
+                <option value="20">20</option>
+                <option value="50">50</option>
+                <option value="100" selected>100</option>
+                <option value="200">200</option>
+                <option value="500">500</option>
+                <option value="1000">1000</option>
+                <option value="custom">自定义</option>
+            </select>
+            <input type="number" id="customPageSize" placeholder="条数" min="1" max="100000" style="display:none;">
+            <label>条</label>
+        </div>
+        <div class="page-btn-group">
+            <button id="prevPage" disabled>上一页</button>
+            <span class="page-info" id="pageInfo">第 1 页</span>
+            <button id="nextPage" disabled>下一页</button>
+        </div>
     </div>
     <div class="loading" id="loading" style="display: none;">解析中，请稍候...</div>
     <div class="no-results" id="noResults">没有找到匹配的记录</div>
@@ -334,6 +382,8 @@
         const prevPageBtn = document.getElementById('prevPage');
         const nextPageBtn = document.getElementById('nextPage');
         const pageInfo = document.getElementById('pageInfo');
+        const pageSizeSelect = document.getElementById('pageSizeSelect');
+        const customPageSize = document.getElementById('customPageSize');
         const loading = document.getElementById('loading');
         const noResults = document.getElementById('noResults');
         const fileHint = document.getElementById('fileHint');
@@ -346,7 +396,7 @@
         const statusSource = document.getElementById('statusSource');
 
         // ============ 全局状态 ============
-        const PAGE_SIZE = 100;
+        let pageSize = 100;        // 每页条数（可变）
         let headers = [];          // 列名数组
         let allRows = [];          // { values:string[], searchText:string, origIndex:number }
         let filteredRows = [];     // 搜索结果
@@ -649,8 +699,8 @@
             }
             noResults.style.display = 'none';
 
-            const start = (currentPage - 1) * PAGE_SIZE;
-            const pageRows = filteredRows.slice(start, start + PAGE_SIZE);
+            const start = (currentPage - 1) * pageSize;
+            const pageRows = filteredRows.slice(start, start + pageSize);
             const idxs = getVisibleIndexes();
             const term = searchTerm.toLowerCase().trim();
 
@@ -682,7 +732,7 @@
         }
 
         function updatePagination() {
-            const totalPages = Math.ceil(filteredRows.length / PAGE_SIZE);
+            const totalPages = Math.ceil(filteredRows.length / pageSize);
             if (totalPages <= 1) {
                 pagination.style.display = 'none';
             } else {
@@ -742,8 +792,52 @@
             if (currentPage > 1) { currentPage--; render(); }
         });
         nextPageBtn.addEventListener('click', function() {
-            const totalPages = Math.ceil(filteredRows.length / PAGE_SIZE);
+            const totalPages = Math.ceil(filteredRows.length / pageSize);
             if (currentPage < totalPages) { currentPage++; render(); }
+        });
+
+        // 分页条数切换
+        function applyPageSize(size) {
+            const newSize = parseInt(size, 10);
+            if (!newSize || newSize < 1) return;
+            pageSize = Math.min(newSize, 100000);
+            currentPage = 1; // 重置到首页避免越界
+            // 同步 select 显示
+            const known = ['20', '50', '100', '200', '500', '1000'];
+            if (known.indexOf(String(pageSize)) !== -1) {
+                pageSizeSelect.value = String(pageSize);
+                customPageSize.style.display = 'none';
+            } else {
+                pageSizeSelect.value = 'custom';
+                customPageSize.value = pageSize;
+                customPageSize.style.display = 'inline-block';
+            }
+            render();
+        }
+
+        pageSizeSelect.addEventListener('change', function() {
+            if (this.value === 'custom') {
+                customPageSize.style.display = 'inline-block';
+                customPageSize.focus();
+                customPageSize.select();
+            } else {
+                customPageSize.style.display = 'none';
+                applyPageSize(this.value);
+            }
+        });
+
+        let customTimer = null;
+        function commitCustomSize() {
+            if (customTimer) clearTimeout(customTimer);
+            customTimer = setTimeout(function() {
+                const v = parseInt(customPageSize.value, 10);
+                if (v && v >= 1) applyPageSize(v);
+                else customPageSize.value = pageSize; // 还原无效值
+            }, 300);
+        }
+        customPageSize.addEventListener('input', commitCustomSize);
+        customPageSize.addEventListener('keyup', function(e) {
+            if (e.key === 'Enter') commitCustomSize();
         });
 
         colPickerBtn.addEventListener('click', function(e) {
