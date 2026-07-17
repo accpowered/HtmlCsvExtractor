@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSV 通用查看器</title>
+    <script
+        src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"
+        integrity="sha384-D/t0ZMqQW31H3az8ktEiNb39wyKnS82iFY52QPACM+IjKW3jDUhyIgh2PApRqJZs"
+        crossorigin="anonymous"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f9f9f9;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+        /* 文件输入区 */
+        .file-input-container {
+            margin-bottom: 15px;
+            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .file-input-container label.file-label {
+            display: inline-block;
+            padding: 10px 22px;
+            background-color: #2196F3;
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+            transition: background-color 0.2s;
+        }
+        .file-input-container label.file-label:hover {
+            background-color: #1976D2;
+        }
+        .file-input-container input[type="file"] {
+            display: none;
+        }
+        .file-input-container select {
+            padding: 9px 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+            background: white;
+        }
+        #fileInfo {
+            color: #999;
+            font-size: 14px;
+        }
+        /* 状态栏 */
+        .status-bar {
+            display: flex;
+            justify-content: center;
+            gap: 24px;
+            margin-bottom: 15px;
+            font-size: 14px;
+            color: #666;
+            flex-wrap: wrap;
+            min-height: 20px;
+        }
+        .status-bar .status-hidden {
+            display: none;
+        }
+        .status-source {
+            color: #2196F3;
+            font-weight: 600;
+        }
+        /* 工具栏：搜索 + 列选择 + 清除缓存 */
+        .toolbar {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 25px;
+            flex-wrap: wrap;
+        }
+        .search-container {
+            flex: 1;
+            max-width: 600px;
+            min-width: 280px;
+            text-align: center;
+        }
+        #searchInput {
+            padding: 12px 15px;
+            width: 100%;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            transition: all 0.3s ease;
+            box-sizing: border-box;
+        }
+        #searchInput:focus {
+            outline: none;
+            border-color: #66afe9;
+            box-shadow: 0 0 8px rgba(102, 175, 233, 0.25);
+        }
+        .col-picker-btn, .clear-cache-btn {
+            padding: 8px 16px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background-color: white;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        .col-picker-btn:hover, .clear-cache-btn:hover {
+            background-color: #f5f5f5;
+            border-color: #ccc;
+        }
+        .col-picker-btn:disabled, .clear-cache-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        /* 列选择面板 */
+        .col-picker-panel {
+            display: none;
+            position: absolute;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            padding: 16px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+            z-index: 1000;
+            max-height: 400px;
+            overflow-y: auto;
+            min-width: 180px;
+        }
+        .col-picker-panel.active {
+            display: block;
+        }
+        .col-picker-panel .col-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 0;
+        }
+        .col-picker-panel .col-item label {
+            cursor: pointer;
+            font-size: 14px;
+            user-select: none;
+        }
+        .col-picker-panel .col-actions {
+            margin-top: 10px;
+            display: flex;
+            gap: 8px;
+            border-top: 1px solid #eee;
+            padding-top: 10px;
+        }
+        .col-picker-panel .col-actions button {
+            flex: 1;
+            padding: 4px 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background: white;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .col-picker-panel .col-actions button:hover {
+            background: #f5f5f5;
+        }
+        .col-picker-wrapper {
+            position: relative;
+        }
+        /* 表格 */
+        .table-container {
+            overflow-x: auto;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.07);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 14px 18px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+        th {
+            background-color: #f2f2f2;
+            font-weight: 600;
+            color: #555;
+            position: sticky;
+            top: 0;
+        }
+        th.col-seq {
+            width: 60px;
+            text-align: center;
+        }
+        td.col-seq {
+            text-align: center;
+            color: #999;
+            font-variant-numeric: tabular-nums;
+        }
+        tr:hover {
+            background-color: #f8f8f8;
+        }
+        .no-results {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+            display: none;
+            font-size: 18px;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+            font-size: 18px;
+        }
+        .file-hint {
+            text-align: center;
+            padding: 50px;
+            color: #999;
+            font-size: 16px;
+        }
+        /* 搜索高亮 */
+        mark {
+            background-color: #fff3cd;
+            color: inherit;
+            border-radius: 2px;
+            padding: 0 1px;
+        }
+        /* 分页 */
+        .pagination {
+            display: flex;
+            justify-content: center;
+            margin: 20px 0;
+            gap: 8px;
+        }
+        .pagination button {
+            padding: 6px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background-color: white;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .pagination button:hover:not(:disabled) {
+            background-color: #f5f5f5;
+            border-color: #ccc;
+        }
+        .pagination button:disabled {
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+        .pagination .page-info {
+            display: flex;
+            align-items: center;
+            margin: 0 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>CSV 通用查看器</h1>
+
+    <!-- 文件选择 -->
+    <div class="file-input-container">
+        <label class="file-label" for="csvFileInput">📂 选择 CSV 文件</label>
+        <input type="file" id="csvFileInput" accept=".csv,text/csv">
+        <select id="encodingSelect" title="文件编码">
+            <option value="UTF-8">UTF-8</option>
+            <option value="GBK">GBK / GB2312</option>
+        </select>
+        <span id="fileInfo">请选择 CSV 文件</span>
+    </div>
+
+    <!-- 状态栏 -->
+    <div class="status-bar">
+        <span id="statusFile" class="status-hidden"></span>
+        <span id="statusTotal" class="status-hidden"></span>
+        <span id="statusFiltered" class="status-hidden"></span>
+        <span id="statusSource" class="status-hidden"></span>
+    </div>
+
+    <!-- 工具栏 -->
+    <div class="toolbar">
+        <div class="search-container">
+            <input type="text" id="searchInput" placeholder="全局搜索..." disabled>
+        </div>
+        <div class="col-picker-wrapper">
+            <button class="col-picker-btn" id="colPickerBtn" disabled>显示列</button>
+            <div class="col-picker-panel" id="colPickerPanel"></div>
+        </div>
+        <button class="clear-cache-btn" id="clearCacheBtn">清除缓存</button>
+    </div>
+
+    <!-- 表格 -->
+    <div class="table-container">
+        <table id="dataTable">
+            <thead>
+                <tr id="tableHeader"></tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+
+    <div class="pagination" id="pagination" style="display: none;">
+        <button id="prevPage" disabled>上一页</button>
+        <span class="page-info" id="pageInfo">第 1 页</span>
+        <button id="nextPage" disabled>下一页</button>
+    </div>
+    <div class="loading" id="loading" style="display: none;">解析中，请稍候...</div>
+    <div class="no-results" id="noResults">没有找到匹配的记录</div>
+    <div class="file-hint" id="fileHint">请先选择 CSV 文件</div>
+
+    <script>
+    (function() {
+        'use strict';
+
+        // ============ DOM 引用 ============
+        const fileInput = document.getElementById('csvFileInput');
+        const encodingSelect = document.getElementById('encodingSelect');
+        const fileInfo = document.getElementById('fileInfo');
+        const searchInput = document.getElementById('searchInput');
+        const tableHeader = document.getElementById('tableHeader');
+        const tableBody = document.getElementById('tableBody');
+        const pagination = document.getElementById('pagination');
+        const prevPageBtn = document.getElementById('prevPage');
+        const nextPageBtn = document.getElementById('nextPage');
+        const pageInfo = document.getElementById('pageInfo');
+        const loading = document.getElementById('loading');
+        const noResults = document.getElementById('noResults');
+        const fileHint = document.getElementById('fileHint');
+        const colPickerBtn = document.getElementById('colPickerBtn');
+        const colPickerPanel = document.getElementById('colPickerPanel');
+        const clearCacheBtn = document.getElementById('clearCacheBtn');
+        const statusFile = document.getElementById('statusFile');
+        const statusTotal = document.getElementById('statusTotal');
+        const statusFiltered = document.getElementById('statusFiltered');
+        const statusSource = document.getElementById('statusSource');
+
+        // ============ 全局状态 ============
+        const PAGE_SIZE = 100;
+        let headers = [];          // 列名数组
+        let allRows = [];          // { values:string[], searchText:string, origIndex:number }
+        let filteredRows = [];     // 搜索结果
+        let visibleColSet = null;  // Set<index> 可见列，null = 全部可见
+        let searchTerm = '';
+        let currentPage = 1;
+        let currentFileName = '';
+        let dataFromCache = false;
+
+        // ============ IndexedDB 层 ============
+        const DB_NAME = 'csvViewerDB';
+        const STORE_NAME = 'files';
+        let dbInstance = null;
+
+        function openDB() {
+            return new Promise(function(resolve, reject) {
+                if (dbInstance) { resolve(dbInstance); return; }
+                const req = indexedDB.open(DB_NAME, 1);
+                req.onupgradeneeded = function(e) {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        db.createObjectStore(STORE_NAME);
+                    }
+                };
+                req.onsuccess = function(e) {
+                    dbInstance = e.target.result;
+                    resolve(dbInstance);
+                };
+                req.onerror = function() { reject(req.error); };
+            });
+        }
+
+        async function getCached(key) {
+            try {
+                const db = await openDB();
+                return await new Promise(function(resolve, reject) {
+                    const tx = db.transaction(STORE_NAME, 'readonly');
+                    const req = tx.objectStore(STORE_NAME).get(key);
+                    req.onsuccess = function() { resolve(req.result || null); };
+                    req.onerror = function() { reject(req.error); };
+                });
+            } catch (e) {
+                console.warn('IndexedDB 读取失败:', e);
+                return null;
+            }
+        }
+
+        async function setCached(key, data) {
+            try {
+                const db = await openDB();
+                await new Promise(function(resolve, reject) {
+                    const tx = db.transaction(STORE_NAME, 'readwrite');
+                    tx.objectStore(STORE_NAME).put(data, key);
+                    tx.oncomplete = function() { resolve(); };
+                    tx.onerror = function() { reject(tx.error); };
+                });
+            } catch (e) {
+                console.warn('IndexedDB 写入失败:', e);
+            }
+        }
+
+        async function clearAllCache() {
+            try {
+                const db = await openDB();
+                await new Promise(function(resolve, reject) {
+                    const tx = db.transaction(STORE_NAME, 'readwrite');
+                    tx.objectStore(STORE_NAME).clear();
+                    tx.oncomplete = function() { resolve(); };
+                    tx.onerror = function() { reject(tx.error); };
+                });
+                return true;
+            } catch (e) {
+                console.warn('IndexedDB 清除失败:', e);
+                return false;
+            }
+        }
+
+        function fileFingerprint(file) {
+            return file.name + '_' + file.size + '_' + file.lastModified;
+        }
+
+        // ============ 列偏好 (localStorage) ============
+        function colPrefKey() {
+            return 'csvViewer.columns.' + currentFileName;
+        }
+
+        // 返回 null（全部可见）或 Set<index>
+        function loadColPref() {
+            try {
+                const raw = localStorage.getItem(colPrefKey());
+                if (!raw) return null;
+                const hidden = JSON.parse(raw);
+                if (!Array.isArray(hidden)) return null;
+                const hiddenSet = new Set(hidden);
+                const visible = headers.map(function(_, i) { return i; })
+                    .filter(function(i) { return !hiddenSet.has(headers[i]); });
+                if (visible.length === 0) return null; // 全隐藏视为全显示
+                return new Set(visible);
+            } catch (e) { return null; }
+        }
+
+        function saveColPref(visibleSet) {
+            if (!currentFileName) return;
+            const hidden = headers.filter(function(h, i) {
+                return !(visibleSet && visibleSet.has(i));
+            });
+            localStorage.setItem(colPrefKey(), JSON.stringify(hidden));
+        }
+
+        // ============ 列选择面板 ============
+        function updateColPickerPanel() {
+            colPickerPanel.innerHTML = '';
+            headers.forEach(function(name, i) {
+                const checked = (!visibleColSet || visibleColSet.has(i)) ? 'checked' : '';
+                const item = document.createElement('div');
+                item.className = 'col-item';
+                const idx = i;
+                item.innerHTML =
+                    '<input type="checkbox" ' + checked + ' data-idx="' + idx + '">' +
+                    '<label>' + escapeHtml(name) + '</label>';
+                const cb = item.querySelector('input');
+                cb.addEventListener('change', function() {
+                    toggleCol(idx, cb.checked);
+                });
+                colPickerPanel.appendChild(item);
+            });
+            const actions = document.createElement('div');
+            actions.className = 'col-actions';
+            const selAll = document.createElement('button');
+            selAll.textContent = '全选';
+            selAll.onclick = function() { setAllCols(true); };
+            const selNone = document.createElement('button');
+            selNone.textContent = '全不选';
+            selNone.onclick = function() { setAllCols(false); };
+            actions.appendChild(selAll);
+            actions.appendChild(selNone);
+            colPickerPanel.appendChild(actions);
+        }
+
+        function toggleCol(idx, visible) {
+            if (!visibleColSet) {
+                visibleColSet = new Set(headers.map(function(_, i) { return i; }));
+            }
+            if (visible) visibleColSet.add(idx); else visibleColSet.delete(idx);
+            saveColPref(visibleColSet);
+            renderHeader();
+            renderBody();
+        }
+
+        function setAllCols(visible) {
+            if (visible) {
+                visibleColSet = null;
+                saveColPref(new Set(headers.map(function(_, i) { return i; })));
+            } else {
+                visibleColSet = new Set(); // 全隐藏：只留序号列
+                saveColPref(new Set());
+            }
+            updateColPickerPanel();
+            renderHeader();
+            renderBody();
+        }
+
+        // ============ 数据加载 ============
+        function loadData(headersArr, rowsArr, fileName, fromCache) {
+            headers = headersArr;
+            allRows = rowsArr.map(function(values, i) {
+                return {
+                    values: values,
+                    searchText: values.join(' ').toLowerCase(),
+                    origIndex: i
+                };
+            });
+            currentFileName = fileName || '';
+            dataFromCache = !!fromCache;
+            searchTerm = '';
+            searchInput.value = '';
+            searchInput.disabled = false;
+            colPickerBtn.disabled = false;
+            currentPage = 1;
+            visibleColSet = loadColPref();
+            updateColPickerPanel();
+            applyFilter();
+        }
+
+        async function handleFile(file) {
+            fileInfo.textContent = file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB)';
+            loading.style.display = 'block';
+            fileHint.style.display = 'none';
+            tableBody.innerHTML = '';
+            tableHeader.innerHTML = '';
+            pagination.style.display = 'none';
+            noResults.style.display = 'none';
+            searchInput.disabled = true;
+            colPickerBtn.disabled = true;
+
+            const key = fileFingerprint(file);
+            const cached = await getCached(key);
+
+            if (cached && cached.headers && cached.rows) {
+                loading.style.display = 'none';
+                loadData(cached.headers, cached.rows, file.name, true);
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                Papa.parse(text, {
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: function(results) {
+                        loading.style.display = 'none';
+                        const h = results.meta.fields || [];
+                        const vals = (results.data || []).map(function(row) {
+                            return h.map(function(k) { return row[k] != null ? String(row[k]) : ''; });
+                        });
+                        setCached(key, { headers: h, rows: vals, storedAt: Date.now() });
+                        loadData(h, vals, file.name, false);
+                    },
+                    error: function(err) {
+                        loading.style.display = 'none';
+                        fileInfo.textContent = '解析失败: ' + err.message;
+                    }
+                });
+            };
+            reader.onerror = function() {
+                loading.style.display = 'none';
+                fileInfo.textContent = '文件读取失败';
+            };
+            const enc = encodingSelect.value === 'GBK' ? 'GBK' : 'UTF-8';
+            reader.readAsText(file, enc);
+        }
+
+        // ============ 搜索 ============
+        let searchTimer = null;
+        function applyFilter() {
+            const term = searchTerm.toLowerCase().trim();
+            if (!term) {
+                filteredRows = allRows;
+            } else {
+                filteredRows = allRows.filter(function(r) {
+                    return r.searchText.indexOf(term) !== -1;
+                });
+            }
+            currentPage = 1;
+            render();
+            updateStatus();
+        }
+
+        // ============ 工具函数 ============
+        function escapeHtml(s) {
+            var div = document.createElement('div');
+            div.textContent = s;
+            return div.innerHTML;
+        }
+
+        function highlightHtml(text, term) {
+            if (!term) return escapeHtml(text);
+            var lowerText = text.toLowerCase();
+            var lowerTerm = term.toLowerCase();
+            var result = '';
+            var last = 0;
+            var i = lowerText.indexOf(lowerTerm, last);
+            while (i !== -1) {
+                result += escapeHtml(text.slice(last, i));
+                result += '<mark>' + escapeHtml(text.slice(i, i + term.length)) + '</mark>';
+                last = i + term.length;
+                i = lowerText.indexOf(lowerTerm, last);
+            }
+            result += escapeHtml(text.slice(last));
+            return result;
+        }
+
+        // ============ 渲染 ============
+        function getVisibleIndexes() {
+            const all = headers.map(function(_, i) { return i; });
+            if (!visibleColSet) return all;
+            return all.filter(function(i) { return visibleColSet.has(i); });
+        }
+
+        function renderHeader() {
+            tableHeader.innerHTML = '';
+            const seqTh = document.createElement('th');
+            seqTh.className = 'col-seq';
+            seqTh.textContent = '序号';
+            tableHeader.appendChild(seqTh);
+            getVisibleIndexes().forEach(function(i) {
+                const th = document.createElement('th');
+                th.textContent = headers[i];
+                tableHeader.appendChild(th);
+            });
+        }
+
+        function renderBody() {
+            tableBody.innerHTML = '';
+            if (filteredRows.length === 0) {
+                noResults.style.display = 'block';
+                pagination.style.display = 'none';
+                return;
+            }
+            noResults.style.display = 'none';
+
+            const start = (currentPage - 1) * PAGE_SIZE;
+            const pageRows = filteredRows.slice(start, start + PAGE_SIZE);
+            const idxs = getVisibleIndexes();
+            const term = searchTerm.toLowerCase().trim();
+
+            pageRows.forEach(function(row) {
+                const tr = document.createElement('tr');
+                // 序号列
+                const seqTd = document.createElement('td');
+                seqTd.className = 'col-seq';
+                const seqNum = row.origIndex + 1;
+                if (term) {
+                    seqTd.innerHTML = highlightHtml(String(seqNum), term);
+                } else {
+                    seqTd.textContent = seqNum;
+                }
+                tr.appendChild(seqTd);
+                // 数据列
+                idxs.forEach(function(i) {
+                    const td = document.createElement('td');
+                    const val = row.values[i] || '';
+                    if (term) {
+                        td.innerHTML = highlightHtml(val, term);
+                    } else {
+                        td.textContent = val;
+                    }
+                    tr.appendChild(td);
+                });
+                tableBody.appendChild(tr);
+            });
+        }
+
+        function updatePagination() {
+            const totalPages = Math.ceil(filteredRows.length / PAGE_SIZE);
+            if (totalPages <= 1) {
+                pagination.style.display = 'none';
+            } else {
+                pagination.style.display = 'flex';
+                pageInfo.textContent = '第 ' + currentPage + ' / ' + totalPages + ' 页';
+                prevPageBtn.disabled = currentPage <= 1;
+                nextPageBtn.disabled = currentPage >= totalPages;
+            }
+        }
+
+        function updateStatus() {
+            if (currentFileName) {
+                statusFile.textContent = '📄 ' + currentFileName;
+                statusFile.classList.remove('status-hidden');
+            } else {
+                statusFile.classList.add('status-hidden');
+            }
+            statusTotal.textContent = '共 ' + allRows.length.toLocaleString() + ' 行';
+            statusTotal.classList.remove('status-hidden');
+            if (searchTerm) {
+                statusFiltered.textContent = '匹配 ' + filteredRows.length.toLocaleString() + ' 行';
+                statusFiltered.classList.remove('status-hidden');
+            } else {
+                statusFiltered.classList.add('status-hidden');
+            }
+            if (dataFromCache) {
+                statusSource.textContent = '(缓存)';
+                statusSource.className = 'status-source';
+                statusSource.classList.remove('status-hidden');
+            } else {
+                statusSource.classList.add('status-hidden');
+            }
+        }
+
+        function render() {
+            renderHeader();
+            renderBody();
+            updatePagination();
+        }
+
+        // ============ 事件绑定 ============
+        fileInput.addEventListener('change', function(e) {
+            const f = e.target.files[0];
+            if (f) handleFile(f);
+        });
+
+        searchInput.addEventListener('input', function() {
+            const val = this.value;
+            if (searchTimer) clearTimeout(searchTimer);
+            searchTimer = setTimeout(function() {
+                searchTerm = val;
+                applyFilter();
+            }, 250);
+        });
+
+        prevPageBtn.addEventListener('click', function() {
+            if (currentPage > 1) { currentPage--; render(); }
+        });
+        nextPageBtn.addEventListener('click', function() {
+            const totalPages = Math.ceil(filteredRows.length / PAGE_SIZE);
+            if (currentPage < totalPages) { currentPage++; render(); }
+        });
+
+        colPickerBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            colPickerPanel.classList.toggle('active');
+        });
+        document.addEventListener('click', function(e) {
+            if (!colPickerPanel.contains(e.target) && e.target !== colPickerBtn) {
+                colPickerPanel.classList.remove('active');
+            }
+        });
+
+        clearCacheBtn.addEventListener('click', async function() {
+            const ok = await clearAllCache();
+            if (ok) {
+                alert('IndexedDB 缓存已清除');
+                dataFromCache = false;
+                if (currentFileName) updateStatus();
+            } else {
+                alert('清除缓存失败');
+            }
+        });
+    })();
+    </script>
+</body>
+</html>
